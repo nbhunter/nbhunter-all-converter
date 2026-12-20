@@ -46,13 +46,12 @@ jobs:
           ./gradlew --no-daemon lintRelease testReleaseUnitTest assembleRelease --stacktrace --console=plain > build.log 2>&1
           result=$?
           if [ "$result" -ne 0 ]; then
-            echo "Gradle failed (exit $result). Last build lines:"
-            tail -n 30 build.log | while IFS= read -r line; do
-              safe_line=${line//'%'/'%25'}
-              safe_line=${safe_line//$'\r'/'%0D'}
-              safe_line=${safe_line//$'\n'/'%0A'}
-              echo "::error::$safe_line"
-            done
+            details=$(grep -E 'FAILURE:|What went wrong:|Could not|Unresolved reference|(^e: |error:|Execution failed|No matching variant|Plugin \[id)' build.log | tail -n 15)
+            if [ -z "$details" ]; then details=$(tail -n 8 build.log); fi
+            details=${details//'%'/'%25'}
+            details=${details//$'\r'/'%0D'}
+            details=${details//$'\n'/'%0A'}
+            echo "::error title=Gradle build details::$details"
           fi
           exit "$result"
 
