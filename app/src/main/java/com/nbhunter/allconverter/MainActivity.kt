@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -248,11 +247,12 @@ private fun AllConverterApp(viewModel: ConverterViewModel = viewModel()) {
                             )
                         }
                         Spacer(Modifier.height(7.dp))
-                        if (state.progress == null) {
+                        val progressValue = state.progress
+                        if (progressValue == null) {
                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape))
                         } else {
                             LinearProgressIndicator(
-                                progress = { state.progress.coerceIn(0f, 1f) },
+                                progress = { progressValue.coerceIn(0f, 1f) },
                                 modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
                             )
                         }
