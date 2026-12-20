@@ -1,346 +1,763 @@
 package com.nbhunter.allconverter
 
 import android.app.Activity
-import android.app.AlertDialog
-import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.view.Gravity
-import android.view.View
-import android.view.WindowManager
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.ScrollView
-import android.widget.TextView
-import java.util.concurrent.Executors
+import android.text.format.DateUtils
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.matchParentSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Collections
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.TextSnippet
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nbhunter.allconverter.ui.theme.AllConverterTheme
 
-class MainActivity : Activity() {
-    private val executor = Executors.newSingleThreadExecutor()
-    private lateinit var statusText: TextView
-    private lateinit var progress: ProgressBar
-    private var mode: Mode? = null
-    private var inputUris: List<Uri> = emptyList()
-    private var imageFormat = ConversionEngine.ImageFormat.JPEG
-
-    private val ink = Color.rgb(26, 31, 48)
-    private val muted = Color.rgb(104, 112, 132)
-    private val purple = Color.rgb(108, 92, 231)
-    private val bg = Color.rgb(246, 247, 251)
-
+class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        buildScreen()
+        enableEdgeToEdge()
+        setContent { AllConverterApp() }
     }
+}
 
-    override fun onDestroy() {
-        executor.shutdown()
-        super.onDestroy()
-    }
+private enum class AppTab(val title: String) {
+    HOME("Home"), ACTIVITY("Activity"), SETTINGS("Settings"),
+}
 
-    private fun buildScreen() {
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(bg)
-            clipToPadding = false
-            setPadding(dp(20), dp(12), dp(20), dp(28))
-            isFillViewport = true
-        }
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(content)
-        setContentView(scroll)
-        if (android.os.Build.VERSION.SDK_INT >= 21) {
-            scroll.setOnApplyWindowInsetsListener { view, insets ->
-                view.setPadding(dp(20), dp(12) + insets.systemWindowInsetTop, dp(20), dp(28) + insets.systemWindowInsetBottom)
-                insets
+private data class ToolCardSpec(
+    val key: String,
+    val title: String,
+    val description: String,
+    val caption: String,
+    val category: ToolCategory,
+    val icon: ImageVector,
+    val accent: Color,
+    val mode: ConversionMode? = null,
+    val imageFormatPicker: Boolean = false,
+)
+
+private val ToolCards = listOf(
+    ToolCardSpec(
+        key = "images-pdf", title = "Images to PDF", description = "Combine photos into one file",
+        caption = "MULTI-SELECT", category = ToolCategory.IMAGES, icon = Icons.Outlined.Collections,
+        accent = Color(0xFF5D65D8), mode = ConversionMode.IMAGES_TO_PDF,
+    ),
+    ToolCardSpec(
+        key = "pdf-images", title = "PDF to images", description = "Get every page as PNG",
+        caption = "PNG ZIP", category = ToolCategory.PDF, icon = Icons.Outlined.PictureAsPdf,
+        accent = Color(0xFFE66F5B), mode = ConversionMode.PDF_TO_PNG_ZIP,
+    ),
+    ToolCardSpec(
+        key = "word-pdf", title = "Word to PDF", description = "Create a clean text PDF",
+        caption = "DOCX", category = ToolCategory.DOCUMENTS, icon = Icons.Outlined.Description,
+        accent = Color(0xFF4386C6), mode = ConversionMode.DOCX_TO_PDF,
+    ),
+    ToolCardSpec(
+        key = "image-format", title = "Image converter", description = "JPEG, PNG or WebP",
+        caption = "3 FORMATS", category = ToolCategory.IMAGES, icon = Icons.Outlined.SwapHoriz,
+        accent = Color(0xFF179A79), imageFormatPicker = true,
+    ),
+    ToolCardSpec(
+        key = "text-pdf", title = "Text to PDF", description = "Make a tidy document",
+        caption = "TXT · MD", category = ToolCategory.DOCUMENTS, icon = Icons.Outlined.TextSnippet,
+        accent = Color(0xFFC27A35), mode = ConversionMode.TEXT_TO_PDF,
+    ),
+)
+
+@Composable
+private fun AllConverterApp(viewModel: ConverterViewModel = viewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHost = remember { SnackbarHostState() }
+    val rootView = LocalView.current
+    SideEffect {
+        (rootView.context as? Activity)?.window?.let { window ->
+            WindowCompat.getInsetsController(window, rootView).apply {
+                isAppearanceLightStatusBars = !state.isDarkTheme
+                isAppearanceLightNavigationBars = !state.isDarkTheme
             }
-            scroll.requestApplyInsets()
         }
+    }
+    var selectedTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
+    var activeMode by rememberSaveable { mutableStateOf<ConversionMode?>(null) }
+    var selectedUriStrings by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var showImageFormatDialog by rememberSaveable { mutableStateOf(false) }
+    var showClearHistoryDialog by rememberSaveable { mutableStateOf(false) }
 
-        val brand = TextView(this).apply {
-            text = "✦  ALL-CONVERTER"
-            textSize = 13f
-            setTextColor(purple)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            letterSpacing = .06f
-            setPadding(dp(2), dp(5), 0, dp(13))
-        }
-        content.addView(brand)
-
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(23), dp(22), dp(22))
-            background = rounded(Color.rgb(35, 37, 67), 26)
-        }
-        content.addView(hero, marginParams(bottom = 22))
-        val eyebrow = TextView(this).apply {
-            text = "YOUR FILE TOOLKIT"
-            textSize = 10f
-            letterSpacing = .15f
-            setTextColor(Color.rgb(190, 184, 255))
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        hero.addView(eyebrow)
-        hero.addView(TextView(this).apply {
-            text = "Make files\nwork for you."
-            textSize = 30f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setLineSpacing(dp(1).toFloat(), 1f)
-            setPadding(0, dp(10), 0, dp(8))
-        })
-        hero.addView(TextView(this).apply {
-            text = "Fast, private conversions — everything happens right on your device."
-            textSize = 14f
-            setTextColor(Color.rgb(213, 215, 231))
-            setLineSpacing(dp(3).toFloat(), 1f)
-        })
-        val privacy = TextView(this).apply {
-            text = "●  OFFLINE & PRIVATE"
-            textSize = 10f
-            letterSpacing = .08f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(194, 247, 220))
-            background = rounded(Color.rgb(58, 62, 100), 30)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-        }
-        val badgeRow = LinearLayout(this).apply { addView(privacy) }
-        hero.addView(badgeRow, marginParams(top = 17))
-
-        content.addView(sectionTitle("Choose a conversion", "Select a tool to get started"))
-        addToolCard(content, "▧", "Images to PDF", "Combine photos into one shareable PDF", Color.rgb(242, 237, 255)) { startImagePdf() }
-        addToolCard(content, "▤", "PDF pages to images", "Export every page as a PNG image ZIP", Color.rgb(232, 244, 255)) { startPdfImages() }
-        addToolCard(content, "W", "Word DOCX to PDF", "Create a clean PDF from document text", Color.rgb(232, 241, 255)) { startDocxPdf() }
-        addToolCard(content, "⇄", "Convert an image", "Save an image as JPEG, PNG or WebP", Color.rgb(231, 248, 242)) { chooseImageFormat() }
-        addToolCard(content, "T", "Text to PDF", "Turn a TXT or Markdown file into a PDF", Color.rgb(255, 244, 229)) { startTextPdf() }
-
-        val supported = TextView(this).apply {
-            text = "SUPPORTED FORMATS\nImages: JPEG, PNG, WebP and Android-decodable image files\nDocuments: DOCX text and TXT / Markdown\nPDF: render pages to a PNG ZIP"
-            textSize = 12f
-            setTextColor(muted)
-            setLineSpacing(dp(5).toFloat(), 1f)
-            setPadding(dp(3), dp(11), dp(3), dp(16))
-        }
-        content.addView(supported, marginParams(top = 8))
-
-        val activityBox = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = rounded(Color.WHITE, 18)
-            setPadding(dp(15), dp(13), dp(15), dp(13))
-        }
-        progress = ProgressBar(this).apply { visibility = View.GONE }
-        activityBox.addView(progress, LinearLayout.LayoutParams(dp(22), dp(22)))
-        statusText = TextView(this).apply {
-            text = "Ready when you are."
-            textSize = 13f
-            setTextColor(ink)
-            setPadding(dp(11), 0, 0, 0)
-        }
-        activityBox.addView(statusText, LinearLayout.LayoutParams(0, -2, 1f))
-        content.addView(activityBox, marginParams(top = 7, bottom = 8))
-
-        content.addView(TextView(this).apply {
-            text = "No uploads. No account. Your files stay yours."
-            textSize = 11f
-            gravity = Gravity.CENTER
-            setTextColor(muted)
-            setPadding(0, dp(8), 0, dp(5))
-        })
+    LaunchedEffect(state.message) {
+        val message = state.message ?: return@LaunchedEffect
+        snackbarHost.showSnackbar(message)
+        viewModel.dismissMessage()
     }
 
-    private fun sectionTitle(title: String, subtitle: String): View {
-        val group = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        group.addView(TextView(this).apply {
-            text = title
-            textSize = 19f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setTextColor(ink)
-        })
-        group.addView(TextView(this).apply {
-            text = subtitle
-            textSize = 13f
-            setTextColor(muted)
-            setPadding(0, dp(4), 0, dp(13))
-        })
-        return group
+    val outputPicker = rememberLauncherForActivityResult(CreateOutputDocument()) { outputUri ->
+        val mode = activeMode
+        val inputs = selectedUriStrings.map { Uri.parse(it) }
+        if (outputUri != null && mode != null && inputs.isNotEmpty()) {
+            viewModel.convert(mode, inputs, outputUri)
+        }
+        activeMode = null
+        selectedUriStrings = arrayListOf()
     }
 
-    private fun addToolCard(parent: LinearLayout, icon: String, title: String, description: String, iconBg: Int, action: () -> Unit) {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = rounded(Color.WHITE, 18)
-            setPadding(dp(14), dp(13), dp(13), dp(13))
-            isClickable = true
-            isFocusable = true
-            foreground = selectableForeground()
-            setOnClickListener { action() }
-        }
-        val iconView = TextView(this).apply {
-            text = icon
-            textSize = 21f
-            gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setTextColor(purple)
-            background = rounded(iconBg, 14)
-        }
-        card.addView(iconView, LinearLayout.LayoutParams(dp(48), dp(48)))
-        val labels = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(13), 0, dp(4), 0)
-        }
-        labels.addView(TextView(this).apply {
-            text = title
-            textSize = 14f
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setTextColor(ink)
-        })
-        labels.addView(TextView(this).apply {
-            text = description
-            textSize = 11.5f
-            setTextColor(muted)
-            setPadding(0, dp(4), 0, 0)
-        })
-        card.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-        card.addView(TextView(this).apply { text = "›"; textSize = 24f; setTextColor(Color.rgb(174, 178, 192)) })
-        parent.addView(card, marginParams(bottom = 9))
-    }
-
-    private fun startImagePdf() = pickInput(Mode.IMAGES_TO_PDF, "image/*", true)
-    private fun startPdfImages() = pickInput(Mode.PDF_TO_IMAGES, "application/pdf", false)
-    private fun startDocxPdf() = pickInput(Mode.DOCX_TO_PDF, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", false)
-    private fun startTextPdf() = pickInput(Mode.TEXT_TO_PDF, "text/*", false)
-
-    private fun chooseImageFormat() {
-        val formats = ConversionEngine.ImageFormat.values()
-        AlertDialog.Builder(this)
-            .setTitle("Convert image to")
-            .setItems(formats.map { it.label }.toTypedArray()) { _, which ->
-                imageFormat = formats[which]
-                pickInput(Mode.IMAGE_FORMAT, "image/*", false)
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun pickInput(selectedMode: Mode, mimeType: String, multiple: Boolean) {
-        mode = selectedMode
-        inputUris = emptyList()
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = mimeType
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
-            putExtra(Intent.EXTRA_TITLE, if (multiple) "Choose images" else "Choose a file")
-        }
-        try {
-            startActivityForResult(intent, REQUEST_INPUT)
-        } catch (_: Exception) {
-            updateStatus("No compatible file picker is available.", false)
+    val onInputsPicked: (List<Uri>) -> Unit = { uris ->
+        val mode = activeMode
+        if (mode != null && uris.isNotEmpty()) {
+            selectedUriStrings = ArrayList(uris.map { it.toString() })
+            outputPicker.launch(OutputDocumentRequest(mode.outputMimeType, mode.outputFileName))
+        } else {
+            activeMode = null
+            selectedUriStrings = arrayListOf()
         }
     }
 
-    @Deprecated("Uses document picker activity results for broad Android compatibility")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != Activity.RESULT_OK || data?.data == null && data?.clipData == null) {
-            updateStatus("Nothing selected. Ready when you are.", false)
-            return
-        }
-        if (requestCode == REQUEST_INPUT) {
-            val selected = ArrayList<Uri>()
-            data?.clipData?.let { clip ->
-                for (i in 0 until clip.itemCount) selected.add(clip.getItemAt(i).uri)
-            }
-            data?.data?.let { if (selected.isEmpty()) selected.add(it) }
-            if (selected.isEmpty()) {
-                updateStatus("No file was selected.", false)
-                return
-            }
-            inputUris = selected
-            requestOutput()
-        } else if (requestCode == REQUEST_OUTPUT) {
-            val output = data?.data ?: return
-            convert(output)
-        }
+    val singleInputPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        onInputsPicked(if (uri == null) emptyList() else listOf(uri))
+    }
+    val multipleInputPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        onInputsPicked(uris)
     }
 
-    private fun requestOutput() {
-        val current = mode ?: return
-        val mime: String
-        val title: String
-        when (current) {
-            Mode.IMAGES_TO_PDF -> { mime = "application/pdf"; title = "images.pdf" }
-            Mode.PDF_TO_IMAGES -> { mime = "application/zip"; title = "pdf-pages.zip" }
-            Mode.DOCX_TO_PDF, Mode.TEXT_TO_PDF -> { mime = "application/pdf"; title = "converted.pdf" }
-            Mode.IMAGE_FORMAT -> { mime = imageFormat.mimeType; title = "converted.${imageFormat.extension}" }
-        }
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = mime
-            putExtra(Intent.EXTRA_TITLE, title)
-        }
-        try {
-            startActivityForResult(intent, REQUEST_OUTPUT)
-        } catch (_: Exception) {
-            updateStatus("Could not open a destination picker.", false)
-        }
+    fun launchConversion(mode: ConversionMode) {
+        if (state.isWorking) return
+        activeMode = mode
+        selectedUriStrings = arrayListOf()
+        val mimeTypes = arrayOf(mode.inputMimeType)
+        if (mode.allowMultiple) multipleInputPicker.launch(mimeTypes) else singleInputPicker.launch(mimeTypes)
     }
 
-    private fun convert(output: Uri) {
-        val current = mode ?: return
-        val inputs = inputUris
-        updateStatus("Converting… keep the app open for a moment.", true)
-        executor.execute {
-            try {
-                when (current) {
-                    Mode.IMAGES_TO_PDF -> ConversionEngine.imagesToPdf(contentResolver, inputs, output)
-                    Mode.PDF_TO_IMAGES -> ConversionEngine.pdfPagesToPngZip(contentResolver, inputs.first(), output, cacheDir)
-                    Mode.DOCX_TO_PDF -> ConversionEngine.documentToPdf(contentResolver, inputs.first(), output, true)
-                    Mode.TEXT_TO_PDF -> ConversionEngine.documentToPdf(contentResolver, inputs.first(), output, false)
-                    Mode.IMAGE_FORMAT -> ConversionEngine.imageToFormat(contentResolver, inputs.first(), output, imageFormat)
+    AllConverterTheme(darkTheme = state.isDarkTheme) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = {
+                SnackbarHost(snackbarHost) { snackbarData ->
+                    Snackbar(
+                        snackbarData = snackbarData,
+                        containerColor = if (state.messageIsError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = if (state.messageIsError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.inverseOnSurface,
+                    )
                 }
-                runOnUiThread { updateStatus("Done — your converted file is ready.", false) }
-            } catch (error: Exception) {
-                runOnUiThread {
-                    updateStatus("Conversion failed: ${error.message ?: "unsupported or damaged file"}", false)
+            },
+            bottomBar = {
+                AppBottomBar(selectedTab = selectedTab, onSelect = { selectedTab = it })
+            },
+        ) { contentPadding ->
+            Column(Modifier.fillMaxSize().padding(contentPadding)) {
+                if (state.isWorking) {
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                state.progressLabel.ifBlank { "Converting on your device…" },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                state.progress?.let { "${(it * 100).toInt()}%" } ?: "",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(Modifier.height(7.dp))
+                        if (state.progress == null) {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape))
+                        } else {
+                            LinearProgressIndicator(
+                                progress = { state.progress.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                            )
+                        }
+                    }
+                }
+                Crossfade(targetState = selectedTab, label = "main-screen", modifier = Modifier.weight(1f)) { tab ->
+                    when (tab) {
+                        AppTab.HOME -> HomeScreen(
+                            busy = state.isWorking,
+                            onSelectMode = ::launchConversion,
+                            onImageFormatClick = { showImageFormatDialog = true },
+                        )
+                        AppTab.ACTIVITY -> ActivityScreen(
+                            items = state.history,
+                            onClear = { showClearHistoryDialog = true },
+                        )
+                        AppTab.SETTINGS -> SettingsScreen(
+                            darkTheme = state.isDarkTheme,
+                            onDarkThemeChange = viewModel::setDarkTheme,
+                            onClearHistory = { showClearHistoryDialog = true },
+                        )
+                    }
                 }
             }
         }
     }
 
-    private fun updateStatus(message: String, busy: Boolean) {
-        if (!::statusText.isInitialized || isFinishing) return
-        statusText.text = message
-        progress.visibility = if (busy) View.VISIBLE else View.GONE
+    if (showImageFormatDialog) {
+        ImageFormatDialog(
+            onDismiss = { showImageFormatDialog = false },
+            onSelect = { mode ->
+                showImageFormatDialog = false
+                launchConversion(mode)
+            },
+        )
     }
 
-    private fun rounded(color: Int, radiusDp: Int): GradientDrawable = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(radiusDp).toFloat()
+    if (showClearHistoryDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearHistoryDialog = false },
+            icon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null) },
+            title = { Text("Clear recent activity?") },
+            text = { Text("This only clears the conversion list on this device. Your converted files are not deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.clearHistory()
+                    showClearHistoryDialog = false
+                }) { Text("Clear history") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearHistoryDialog = false }) { Text("Keep it") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun AppBottomBar(selectedTab: AppTab, onSelect: (AppTab) -> Unit) {
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+        AppTab.entries.forEach { tab ->
+            val icon = when (tab) {
+                AppTab.HOME -> Icons.Outlined.AutoAwesome
+                AppTab.ACTIVITY -> Icons.Outlined.History
+                AppTab.SETTINGS -> Icons.Outlined.Settings
+            }
+            NavigationBarItem(
+                selected = selectedTab == tab,
+                onClick = { onSelect(tab) },
+                icon = { Icon(icon, contentDescription = null) },
+                label = { Text(tab.title) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    busy: Boolean,
+    onSelectMode: (ConversionMode) -> Unit,
+    onImageFormatClick: () -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf(ToolCategory.ALL) }
+    val filteredTools = remember(query, category) {
+        ToolCards.filter { tool ->
+            val matchesCategory = category == ToolCategory.ALL || tool.category == category
+            val matchesQuery = query.isBlank() ||
+                tool.title.contains(query, ignoreCase = true) ||
+                tool.description.contains(query, ignoreCase = true) ||
+                tool.caption.contains(query, ignoreCase = true)
+            matchesCategory && matchesQuery
+        }
     }
 
-    @Suppress("DEPRECATION")
-    private fun selectableForeground(): android.graphics.drawable.Drawable? =
-        if (android.os.Build.VERSION.SDK_INT >= 23) android.util.TypedValue().let { value ->
-            theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)
-            getDrawable(value.resourceId)
-        } else null
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        item { BrandHeader() }
+        item { HeroCard(enabled = !busy, onImagesToPdf = { onSelectMode(ConversionMode.IMAGES_TO_PDF) }) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                Text("Find your conversion", style = MaterialTheme.typography.titleLarge)
+                SearchField(query = query, onQueryChange = { query = it })
+            }
+        }
+        item { CategoryFilters(selected = category, onSelect = { category = it }) }
+        item {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    Text("Made for your files", style = MaterialTheme.typography.titleLarge)
+                    Text("Five focused tools. Zero clutter.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("${filteredTools.size} tools", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        if (filteredTools.isEmpty()) {
+            item { EmptyState(title = "No matches yet", detail = "Try another search or category.", icon = Icons.Outlined.Search) }
+        } else {
+            itemsIndexed(filteredTools.chunked(2), key = { _, row -> row.first().key }) { _, row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { tool ->
+                        ToolCard(
+                            spec = tool,
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                if (tool.imageFormatPicker) onImageFormatClick()
+                                else tool.mode?.let(onSelectMode)
+                            },
+                        )
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+        item { PrivacyNote() }
+    }
+}
 
-    private fun marginParams(top: Int = 0, bottom: Int = 0): LinearLayout.LayoutParams =
-        LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top); bottomMargin = dp(bottom) }
+@Composable
+private fun BrandHeader() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+        Box(
+            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(15.dp))
+                .background(MaterialTheme.colorScheme.primary),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text("ALL CONVERTER", style = MaterialTheme.typography.labelLarge, letterSpacing = 1.2.sp)
+            Text("FILE STUDIO", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, letterSpacing = 1.8.sp)
+        }
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                Text("ON DEVICE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+@Composable
+private fun HeroCard(enabled: Boolean, onImagesToPdf: () -> Unit) {
+    Box(
+        modifier = Modifier.fillMaxWidth().height(206.dp)
+            .clip(RoundedCornerShape(30.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF075B58), Color(0xFF123B53), Color(0xFF283052)),
+                ),
+            ),
+    ) {
+        Canvas(Modifier.matchParentSize()) {
+            drawCircle(Color(0xFF54DCC2).copy(alpha = 0.11f), radius = size.width * 0.46f, center = Offset(size.width * 0.92f, size.height * 0.12f))
+            drawCircle(Color(0xFFB6FFF1).copy(alpha = 0.08f), radius = size.width * 0.28f, center = Offset(size.width * 0.94f, size.height * 0.92f))
+        }
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 19.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text("YOUR FILES, IN FLOW", color = Color(0xFFA9F4E7), style = MaterialTheme.typography.labelSmall, letterSpacing = 1.6.sp)
+                Text("Convert.\nKeep moving.", color = Color.White, style = MaterialTheme.typography.headlineMedium, lineHeight = 31.sp)
+                Text("Private, quick and ready offline.", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodyMedium)
+            }
+            Button(
+                onClick = onImagesToPdf,
+                enabled = enabled,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB8F2E5), contentColor = Color(0xFF00201B)),
+                contentPadding = PaddingValues(horizontal = 15.dp, vertical = 10.dp),
+            ) {
+                Icon(Icons.Outlined.Collections, contentDescription = null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Photos to PDF", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.width(7.dp))
+                Icon(Icons.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+            }
+        }
+        Box(
+            modifier = Modifier.align(Alignment.TopEnd).padding(20.dp).size(45.dp)
+                .clip(CircleShape).background(Color.White.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = Color(0xFFB8F2E5), modifier = Modifier.size(22.dp))
+        }
+    }
+}
 
-    private enum class Mode { IMAGES_TO_PDF, PDF_TO_IMAGES, DOCX_TO_PDF, TEXT_TO_PDF, IMAGE_FORMAT }
+@Composable
+private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        shape = RoundedCornerShape(20.dp),
+        placeholder = { Text("Search images, PDF, Word…") },
+        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = "Search tools") },
+        trailingIcon = if (query.isNotEmpty()) {
+            { IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Outlined.Close, contentDescription = "Clear search") } }
+        } else null,
+    )
+}
 
-    companion object {
-        private const val REQUEST_INPUT = 10
-        private const val REQUEST_OUTPUT = 11
+@Composable
+private fun CategoryFilters(selected: ToolCategory, onSelect: (ToolCategory) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ToolCategory.entries.forEach { category ->
+            FilterChip(
+                selected = selected == category,
+                onClick = { onSelect(category) },
+                label = { Text(category.label) },
+                leadingIcon = if (selected == category) {
+                    { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                } else null,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolCard(spec: ToolCardSpec, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = 160.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        shadowElevation = 1.dp,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.size(43.dp).clip(RoundedCornerShape(15.dp))
+                        .background(spec.accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(spec.icon, contentDescription = null, tint = spec.accent, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f))
+            }
+            Text(spec.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(spec.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, minLines = 2, maxLines = 2)
+            Text(spec.caption, style = MaterialTheme.typography.labelSmall, color = spec.accent, letterSpacing = 0.7.sp)
+        }
+    }
+}
+
+@Composable
+private fun PrivacyNote() {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(17.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            Icon(Icons.Outlined.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Private by design", style = MaterialTheme.typography.titleSmall)
+                Text("Your files are processed on this device. Nothing is uploaded.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivityScreen(items: List<RecentConversion>, onClear: () -> Unit) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Your activity", style = MaterialTheme.typography.headlineMedium)
+                    Text("Recent conversions on this device", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (items.isNotEmpty()) {
+                    IconButton(onClick = onClear) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Clear recent conversions")
+                    }
+                }
+            }
+        }
+        if (items.isEmpty()) {
+            item { EmptyState("Nothing converted yet", "Your recent files will show up here.", Icons.Outlined.History) }
+        } else {
+            itemsIndexed(items.asReversed(), key = { _, item -> item.id }) { _, item ->
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                        Box(
+                            Modifier.size(45.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Outlined.Check, contentDescription = "Completed", tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(item.tool, style = MaterialTheme.typography.titleSmall)
+                            Text(item.fileName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(
+                            DateUtils.getRelativeTimeSpanString(item.timestamp, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        item { Text("Activity is stored only on this device.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp)) }
+    }
+}
+
+@Composable
+private fun SettingsScreen(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> Unit, onClearHistory: () -> Unit) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            Text("Settings", style = MaterialTheme.typography.headlineMedium)
+            Text("Make the studio yours", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        item {
+            SettingsCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SettingsIcon(Icons.Outlined.DarkMode)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Dark appearance", style = MaterialTheme.typography.titleSmall)
+                        Text("Easy on the eyes, day or night", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = darkTheme, onCheckedChange = onDarkThemeChange)
+                }
+            }
+        }
+        item {
+            SettingsCard {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                        SettingsIcon(Icons.Outlined.Security)
+                        Column {
+                            Text("Privacy & storage", style = MaterialTheme.typography.titleSmall)
+                            Text("No account. No upload. No broad storage access.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Text(
+                        "Files are opened and saved through Android's system picker. Temporary PDF work files are removed after conversion.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        item {
+            SettingsCard {
+                Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                    Text("Supported formats", style = MaterialTheme.typography.titleSmall)
+                    FormatLine("Images", "JPEG · PNG · WebP · device-supported formats")
+                    FormatLine("PDF", "PDF pages → PNG images in a ZIP")
+                    FormatLine("Documents", "DOCX text · TXT · Markdown")
+                }
+            }
+        }
+        item {
+            SettingsCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SettingsIcon(Icons.Outlined.DeleteOutline)
+                    Column(Modifier.weight(1f)) {
+                        Text("Recent activity", style = MaterialTheme.typography.titleSmall)
+                        Text("Clear the on-device conversion list", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = onClearHistory) { Text("Clear") }
+                }
+            }
+        }
+        item {
+            Text("ALL CONVERTER  ·  VERSION 2.0.0", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(17.dp)) { content() }
+    }
+}
+
+@Composable
+private fun SettingsIcon(icon: ImageVector) {
+    Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+    }
+}
+
+@Composable
+private fun FormatLine(title: String, value: String) {
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(90.dp))
+        Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun EmptyState(title: String, detail: String, icon: ImageVector) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SettingsIcon(icon)
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ImageFormatDialog(onDismiss: () -> Unit, onSelect: (ConversionMode) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.Image, contentDescription = null) },
+        title = { Text("Choose an image format") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FormatOption("JPEG", "Smaller files for sharing", ConversionMode.IMAGE_TO_JPEG, onSelect)
+                FormatOption("PNG", "Lossless with transparency", ConversionMode.IMAGE_TO_PNG, onSelect)
+                FormatOption("WebP", "Modern format, compact size", ConversionMode.IMAGE_TO_WEBP, onSelect)
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun FormatOption(title: String, subtitle: String, mode: ConversionMode, onSelect: (ConversionMode) -> Unit) {
+    Surface(
+        onClick = { onSelect(mode) },
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Outlined.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        }
     }
 }
