@@ -26,7 +26,7 @@ Requirements: JDK 17 and Android SDK Platform 37.0 / Build Tools 37.0.0. The che
 # app/build/outputs/apk/release/app-release.apk
 ```
 
-The project uses AGP 9.2, Kotlin 2.4.10, the Compose compiler plugin, and the Compose BOM to keep Compose library versions aligned. Compose BOMs are the Android-recommended way to select mutually compatible Compose artifacts: [Compose BOM guide](https://developer.android.com/develop/ui/compose/bom).
+The project uses AGP 9.2, AGP's built-in Kotlin 2.2.10, the Compose compiler plugin, and the Compose BOM to keep Compose library versions aligned. Compose BOMs are the Android-recommended way to select mutually compatible Compose artifacts: [Compose BOM guide](https://developer.android.com/develop/ui/compose/bom).
 
 ## GitHub Actions APKs
 
