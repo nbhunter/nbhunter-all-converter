@@ -20,7 +20,7 @@ enum class ConversionMode(
         "application/pdf", false, "application/zip", "all-converter-pages.zip",
     ),
     DOCX_TO_PDF(
-        "Word to PDF", "Make a text-first PDF from DOCX", ToolCategory.DOCUMENTS,
+        "Word to PDF", "Keep common Word formatting, tables and pictures", ToolCategory.DOCUMENTS,
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document", false,
         "application/pdf", "all-converter-document.pdf",
     ),
@@ -64,4 +64,7 @@ data class ConverterUiState(
     val history: List<RecentConversion> = emptyList(),
     val message: String? = null,
     val messageIsError: Boolean = false,
+    val outputUri: String? = null,
+    val outputMimeType: String? = null,
+    val browserTreeUri: String? = null,
 )

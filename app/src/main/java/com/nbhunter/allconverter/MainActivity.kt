@@ -1,10 +1,12 @@
 package com.nbhunter.allconverter
 
 import android.app.Activity
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Search
@@ -104,7 +107,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class AppTab(val title: String) {
-    HOME("Home"), ACTIVITY("Activity"), SETTINGS("Settings"),
+    HOME("Home"), FILES("Files"), ACTIVITY("Activity"), SETTINGS("Settings"),
 }
 
 private data class ToolCardSpec(
@@ -131,7 +134,7 @@ private val ToolCards = listOf(
         accent = Color(0xFFE66F5B), mode = ConversionMode.PDF_TO_PNG_ZIP,
     ),
     ToolCardSpec(
-        key = "word-pdf", title = "Word to PDF", description = "Create a clean text PDF",
+        key = "word-pdf", title = "Word to PDF", description = "Keep common layout and formatting",
         caption = "DOCX", category = ToolCategory.DOCUMENTS, icon = Icons.Outlined.Description,
         accent = Color(0xFF4386C6), mode = ConversionMode.DOCX_TO_PDF,
     ),
@@ -162,9 +165,16 @@ private fun AllConverterApp(viewModel: ConverterViewModel = viewModel()) {
     }
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.HOME) }
     var activeMode by rememberSaveable { mutableStateOf<ConversionMode?>(null) }
+    var previewMode by rememberSaveable { mutableStateOf<ConversionMode?>(null) }
+    var browserMode by rememberSaveable { mutableStateOf<ConversionMode?>(null) }
     var selectedUriStrings by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var showImageFormatDialog by rememberSaveable { mutableStateOf(false) }
     var showClearHistoryDialog by rememberSaveable { mutableStateOf(false) }
+
+    BackHandler(enabled = state.outputUri != null || previewMode != null) {
+        if (state.outputUri != null) viewModel.dismissOutputPreview()
+        else { previewMode = null; activeMode = null; selectedUriStrings = arrayListOf() }
+    }
 
     LaunchedEffect(state.message) {
         val message = state.message ?: return@LaunchedEffect
@@ -179,6 +189,7 @@ private fun AllConverterApp(viewModel: ConverterViewModel = viewModel()) {
             viewModel.convert(mode, inputs, outputUri)
         }
         activeMode = null
+        previewMode = null
         selectedUriStrings = arrayListOf()
     }
 
@@ -186,32 +197,39 @@ private fun AllConverterApp(viewModel: ConverterViewModel = viewModel()) {
         val mode = activeMode
         if (mode != null && uris.isNotEmpty()) {
             selectedUriStrings = ArrayList(uris.map { it.toString() })
-            outputPicker.launch(OutputDocumentRequest(mode.outputMimeType, mode.outputFileName))
+            previewMode = mode
         } else {
             activeMode = null
+            previewMode = null
             selectedUriStrings = arrayListOf()
         }
     }
 
-    val singleInputPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        onInputsPicked(if (uri == null) emptyList() else listOf(uri))
-    }
-    val multipleInputPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        onInputsPicked(uris)
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                rootView.context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            }
+            viewModel.saveBrowserFolder(uri.toString())
+        }
     }
 
     fun launchConversion(mode: ConversionMode) {
         if (state.isWorking) return
         activeMode = mode
+        previewMode = null
         selectedUriStrings = arrayListOf()
-        val mimeTypes = arrayOf(mode.inputMimeType)
-        if (mode.allowMultiple) multipleInputPicker.launch(mimeTypes) else singleInputPicker.launch(mimeTypes)
+        browserMode = mode
+        selectedTab = AppTab.FILES
     }
 
     AllConverterTheme(darkTheme = state.isDarkTheme) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = {
                 SnackbarHost(snackbarHost) { snackbarData ->
@@ -223,10 +241,16 @@ private fun AllConverterApp(viewModel: ConverterViewModel = viewModel()) {
                 }
             },
             bottomBar = {
-                AppBottomBar(selectedTab = selectedTab, onSelect = { selectedTab = it })
+                if (previewMode == null && state.outputUri == null) {
+                    AppBottomBar(selectedTab = selectedTab, onSelect = { selectedTab = it })
+                }
             },
         ) { contentPadding ->
-            Column(Modifier.fillMaxSize().padding(contentPadding)) {
+            Column(
+                Modifier.fillMaxSize()
+                    .background(Brush.linearGradient(if (state.isDarkTheme) listOf(Color(0xFF071416), Color(0xFF15252B), Color(0xFF101522)) else listOf(Color(0xFFE8F7F3), Color(0xFFF1F5FF), Color(0xFFF8F9FC))))
+                    .padding(contentPadding),
+            ) {
                 if (state.isWorking) {
                     Column(
                         Modifier.fillMaxWidth()
@@ -258,22 +282,58 @@ private fun AllConverterApp(viewModel: ConverterViewModel = viewModel()) {
                         }
                     }
                 }
-                Crossfade(targetState = selectedTab, label = "main-screen", modifier = Modifier.weight(1f)) { tab ->
-                    when (tab) {
-                        AppTab.HOME -> HomeScreen(
-                            busy = state.isWorking,
-                            onSelectMode = ::launchConversion,
-                            onImageFormatClick = { showImageFormatDialog = true },
-                        )
-                        AppTab.ACTIVITY -> ActivityScreen(
-                            items = state.history,
-                            onClear = { showClearHistoryDialog = true },
-                        )
-                        AppTab.SETTINGS -> SettingsScreen(
-                            darkTheme = state.isDarkTheme,
-                            onDarkThemeChange = viewModel::setDarkTheme,
-                            onClearHistory = { showClearHistoryDialog = true },
-                        )
+                when {
+                    state.outputUri != null && state.outputMimeType != null -> OutputPreviewScreen(
+                        uriString = state.outputUri,
+                        mimeType = state.outputMimeType,
+                        onDone = { viewModel.dismissOutputPreview(); selectedTab = AppTab.HOME },
+                        onShare = {
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = state.outputMimeType
+                                putExtra(Intent.EXTRA_STREAM, Uri.parse(state.outputUri))
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            runCatching { rootView.context.startActivity(Intent.createChooser(share, "Share converted file")) }
+                        },
+                    )
+                    previewMode != null -> InputPreviewScreen(
+                        mode = previewMode!!,
+                        uriStrings = selectedUriStrings,
+                        busy = state.isWorking,
+                        onCancel = { previewMode = null; activeMode = null; selectedUriStrings = arrayListOf() },
+                        onContinue = {
+                            val mode = previewMode ?: return@InputPreviewScreen
+                            activeMode = mode
+                            outputPicker.launch(OutputDocumentRequest(mode.outputMimeType, mode.outputFileName))
+                            previewMode = null
+                        },
+                    )
+                    else -> Crossfade(targetState = selectedTab, label = "main-screen", modifier = Modifier.weight(1f)) {
+                        when (it) {
+                            AppTab.HOME -> HomeScreen(
+                                busy = state.isWorking,
+                                onSelectMode = ::launchConversion,
+                                onImageFormatClick = { showImageFormatDialog = true },
+                                onBrowseFiles = { browserMode = null; selectedTab = AppTab.FILES },
+                            )
+                            AppTab.FILES -> FilesScreen(
+                                rootUri = state.browserTreeUri,
+                                mode = browserMode,
+                                onModeSelected = { activeMode = it; browserMode = it },
+                                onChooseFolder = { folderPicker.launch(state.browserTreeUri?.let(Uri::parse)) },
+                                onChangeFolder = { folderPicker.launch(state.browserTreeUri?.let(Uri::parse)) },
+                                onFilesSelected = onInputsPicked,
+                            )
+                            AppTab.ACTIVITY -> ActivityScreen(
+                                items = state.history,
+                                onClear = { showClearHistoryDialog = true },
+                            )
+                            AppTab.SETTINGS -> SettingsScreen(
+                                darkTheme = state.isDarkTheme,
+                                onDarkThemeChange = viewModel::setDarkTheme,
+                                onClearHistory = { showClearHistoryDialog = true },
+                            )
+                        }
                     }
                 }
             }
@@ -311,10 +371,15 @@ private fun AllConverterApp(viewModel: ConverterViewModel = viewModel()) {
 
 @Composable
 private fun AppBottomBar(selectedTab: AppTab, onSelect: (AppTab) -> Unit) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+    NavigationBar(
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).clip(RoundedCornerShape(26.dp)),
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .76f),
+        tonalElevation = 0.dp,
+    ) {
         AppTab.entries.forEach { tab ->
             val icon = when (tab) {
                 AppTab.HOME -> Icons.Outlined.AutoAwesome
+                AppTab.FILES -> Icons.Outlined.FolderOpen
                 AppTab.ACTIVITY -> Icons.Outlined.History
                 AppTab.SETTINGS -> Icons.Outlined.Settings
             }
@@ -333,6 +398,7 @@ private fun HomeScreen(
     busy: Boolean,
     onSelectMode: (ConversionMode) -> Unit,
     onImageFormatClick: () -> Unit,
+    onBrowseFiles: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf(ToolCategory.ALL) }
@@ -354,6 +420,7 @@ private fun HomeScreen(
     ) {
         item { BrandHeader() }
         item { HeroCard(enabled = !busy, onImagesToPdf = { onSelectMode(ConversionMode.IMAGES_TO_PDF) }) }
+        item { BrowseFilesCard(enabled = !busy, onClick = onBrowseFiles) }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
                 Text("Find your conversion", style = MaterialTheme.typography.titleLarge)
@@ -399,7 +466,7 @@ private fun BrandHeader() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
         Box(
             modifier = Modifier.size(42.dp).clip(RoundedCornerShape(15.dp))
-                .background(MaterialTheme.colorScheme.primary),
+                .background(Brush.linearGradient(listOf(Color(0xFF84EBD9), MaterialTheme.colorScheme.primary, Color(0xFF223E68)))),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
@@ -410,8 +477,8 @@ private fun BrandHeader() {
         }
         Surface(
             shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = .7f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = .58f)),
         ) {
             Row(
                 Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -452,7 +519,7 @@ private fun HeroCard(enabled: Boolean, onImagesToPdf: () -> Unit) {
             Button(
                 onClick = onImagesToPdf,
                 enabled = enabled,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB8F2E5), contentColor = Color(0xFF00201B)),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB8F2E5).copy(alpha = .88f), contentColor = Color(0xFF00201B)),
                 contentPadding = PaddingValues(horizontal = 15.dp, vertical = 10.dp),
             ) {
                 Icon(Icons.Outlined.Collections, contentDescription = null, modifier = Modifier.size(17.dp))
@@ -514,9 +581,9 @@ private fun ToolCard(spec: ToolCardSpec, enabled: Boolean, modifier: Modifier = 
         enabled = enabled,
         modifier = modifier.heightIn(min = 160.dp),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        shadowElevation = 1.dp,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = .74f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = if (MaterialTheme.colorScheme.background.red < .2f) .12f else .74f)),
+        shadowElevation = 7.dp,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(15.dp),
@@ -544,8 +611,10 @@ private fun ToolCard(spec: ToolCardSpec, enabled: Boolean, modifier: Modifier = 
 private fun PrivacyNote() {
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.48f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = .45f)),
         modifier = Modifier.fillMaxWidth(),
+        shadowElevation = 4.dp,
     ) {
         Row(Modifier.padding(17.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
             Icon(Icons.Outlined.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -583,9 +652,10 @@ private fun ActivityScreen(items: List<RecentConversion>, onClear: () -> Unit) {
             itemsIndexed(items.asReversed(), key = { _, item -> item.id }) { _, item ->
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = .72f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = .55f)),
                     modifier = Modifier.fillMaxWidth(),
+                    shadowElevation = 5.dp,
                 ) {
                     Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                         Box(
@@ -645,7 +715,7 @@ private fun SettingsScreen(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> U
                         }
                     }
                     Text(
-                        "Files are opened and saved through Android's system picker. Temporary PDF work files are removed after conversion.",
+                        "You grant access only to a folder you choose. Files stay on-device; no broad storage permission is requested.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -658,7 +728,7 @@ private fun SettingsScreen(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> U
                     Text("Supported formats", style = MaterialTheme.typography.titleSmall)
                     FormatLine("Images", "JPEG · PNG · WebP · device-supported formats")
                     FormatLine("PDF", "PDF pages → PNG images in a ZIP")
-                    FormatLine("Documents", "DOCX text · TXT · Markdown")
+                    FormatLine("Documents", "DOCX layout · tables · images · TXT · Markdown")
                 }
             }
         }
@@ -684,9 +754,10 @@ private fun SettingsScreen(darkTheme: Boolean, onDarkThemeChange: (Boolean) -> U
 private fun SettingsCard(content: @Composable () -> Unit) {
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = .72f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = if (MaterialTheme.colorScheme.background.red < .2f) .12f else .72f)),
         modifier = Modifier.fillMaxWidth(),
+        shadowElevation = 5.dp,
     ) {
         Column(Modifier.padding(17.dp)) { content() }
     }
@@ -712,8 +783,9 @@ private fun EmptyState(title: String, detail: String, icon: ImageVector) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = .7f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = .6f)),
+        shadowElevation = 5.dp,
     ) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
@@ -750,7 +822,9 @@ private fun FormatOption(title: String, subtitle: String, mode: ConversionMode, 
     Surface(
         onClick = { onSelect(mode) },
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = .72f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = .6f)),
+        shadowElevation = 4.dp,
     ) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

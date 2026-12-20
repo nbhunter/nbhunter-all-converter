@@ -100,45 +100,25 @@ object ConversionEngine {
     }
 
     fun documentToPdf(resolver: ContentResolver, input: Uri, output: Uri, docx: Boolean) {
-        val text = if (docx) extractDocxText(resolver, input) else {
-            resolver.openInputStream(input).use { stream ->
-                requireNotNull(stream) { "Could not read the selected file." }
-                readLimitedText(stream)
-            }
+        if (docx) {
+            DocxLayoutPdf.render(resolver, input, output)
+            return
+        }
+        val text = resolver.openInputStream(input).use { stream ->
+            requireNotNull(stream) { "Could not read the selected file." }
+            readLimitedText(stream)
         }
         require(text.isNotBlank()) { "No readable text was found in this file." }
         writeTextPdf(resolver, output, text)
     }
 
-    /** Converts the text layer of a DOCX. This intentionally does not claim to preserve Word layout. */
-    private fun extractDocxText(resolver: ContentResolver, input: Uri): String {
-        val stream = resolver.openInputStream(input)
-        requireNotNull(stream) { "Could not read the selected document." }
-        stream.use { raw ->
-            ZipInputStream(raw).use { zip ->
-                var entry = zip.nextEntry
-                while (entry != null) {
-                    if (entry.name == "word/document.xml") {
-                        val parser = Xml.newPullParser()
-                        parser.setInput(zip, "UTF-8")
-                        val result = StringBuilder()
-                        var event = parser.eventType
-                        while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-                            if (event == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == "t") {
-                                appendDocumentText(result, parser.nextText())
-                            } else if (event == org.xmlpull.v1.XmlPullParser.END_TAG && parser.name == "p") {
-                                appendDocumentText(result, "\n")
-                            }
-                            event = parser.next()
-                        }
-                        return result.toString()
-                    }
-                    zip.closeEntry()
-                    entry = zip.nextEntry
-                }
-            }
+    fun documentPreview(resolver: ContentResolver, input: Uri, docx: Boolean): String = if (docx) {
+        DocxLayoutPdf.textPreview(resolver, input)
+    } else {
+        resolver.openInputStream(input).use { stream ->
+            requireNotNull(stream) { "Could not read the selected file." }
+            readLimitedText(stream).take(1_200)
         }
-        throw IllegalArgumentException("This does not look like a valid DOCX file.")
     }
 
     private fun readLimitedText(input: InputStream): String {

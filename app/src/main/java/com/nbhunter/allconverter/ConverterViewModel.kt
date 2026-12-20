@@ -32,6 +32,7 @@ private val Context.converterPreferences by preferencesDataStore(
 )
 private val DarkThemeKey = booleanPreferencesKey("dark_theme")
 private val HistoryKey = stringPreferencesKey("conversion_history")
+private val BrowserTreeKey = stringPreferencesKey("browser_tree_uri")
 
 class ConverterViewModel(application: Application) : AndroidViewModel(application) {
     private val store = application.converterPreferences
@@ -47,6 +48,7 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
                         it.copy(
                             isDarkTheme = preferences[DarkThemeKey] ?: false,
                             history = decodeHistory(preferences[HistoryKey]),
+                            browserTreeUri = preferences[BrowserTreeKey],
                         )
                     }
                 }
@@ -60,6 +62,11 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun saveBrowserFolder(uri: String) {
+        _uiState.update { it.copy(browserTreeUri = uri) }
+        viewModelScope.launch { store.edit { it[BrowserTreeKey] = uri } }
+    }
+
     fun clearHistory() {
         _uiState.update { it.copy(history = emptyList()) }
         viewModelScope.launch {
@@ -69,6 +76,10 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun dismissMessage() {
         _uiState.update { it.copy(message = null, messageIsError = false) }
+    }
+
+    fun dismissOutputPreview() {
+        _uiState.update { it.copy(outputUri = null, outputMimeType = null) }
     }
 
     fun convert(mode: ConversionMode, inputs: List<Uri>, output: Uri) {
@@ -124,6 +135,8 @@ class ConverterViewModel(application: Application) : AndroidViewModel(applicatio
                         history = updatedHistory,
                         message = "Your file is ready: $outputName",
                         messageIsError = false,
+                        outputUri = output.toString(),
+                        outputMimeType = mode.outputMimeType,
                     )
                 }
             } catch (cancelled: CancellationException) {
