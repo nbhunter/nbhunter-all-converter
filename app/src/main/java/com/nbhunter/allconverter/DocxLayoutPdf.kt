@@ -423,10 +423,13 @@ internal object DocxLayoutPdf {
         private fun paint(style: RunStyle) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = style.color
             textSize = style.size
-            typeface = android.graphics.Typeface.create(
-                if (style.bold && style.italic) "sans-serif" else if (style.bold) "sans-serif-medium" else "sans-serif",
-                (if (style.bold) android.graphics.Typeface.BOLD else 0) or (if (style.italic) android.graphics.Typeface.ITALIC else 0),
-            )
+            val faceStyle = when {
+                style.bold && style.italic -> android.graphics.Typeface.BOLD_ITALIC
+                style.bold -> android.graphics.Typeface.BOLD
+                style.italic -> android.graphics.Typeface.ITALIC
+                else -> android.graphics.Typeface.NORMAL
+            }
+            typeface = android.graphics.Typeface.create("sans-serif", faceStyle)
         }
     }
 }
