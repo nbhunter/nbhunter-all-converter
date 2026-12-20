@@ -35,7 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -51,7 +51,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.TextSnippet
+import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -142,7 +142,7 @@ private val ToolCards = listOf(
     ),
     ToolCardSpec(
         key = "text-pdf", title = "Text to PDF", description = "Make a tidy document",
-        caption = "TXT · MD", category = ToolCategory.DOCUMENTS, icon = Icons.Outlined.TextSnippet,
+        caption = "TXT · MD", category = ToolCategory.DOCUMENTS, icon = Icons.AutoMirrored.Outlined.TextSnippet,
         accent = Color(0xFFC27A35), mode = ConversionMode.TEXT_TO_PDF,
     ),
 )
@@ -459,7 +459,7 @@ private fun HeroCard(enabled: Boolean, onImagesToPdf: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text("Photos to PDF", style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.width(7.dp))
-                Icon(Icons.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
             }
         }
         Box(
@@ -757,7 +757,7 @@ private fun FormatOption(title: String, subtitle: String, mode: ConversionMode, 
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.Outlined.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
     }
 }

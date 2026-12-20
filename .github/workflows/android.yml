@@ -46,7 +46,7 @@ jobs:
           ./gradlew --no-daemon lintRelease testDebugUnitTest assembleRelease --stacktrace --console=plain > build.log 2>&1
           result=$?
           if [ "$result" -ne 0 ]; then
-            details=$(grep -E '^(e: |w: )|error:|Unresolved reference|Overload resolution ambiguity' build.log | tail -n 15)
+            details=$(grep -E '^(e: |FAILURE:|\* What went wrong:|Execution failed for task|> |[[:space:]]+>)|error:|Unresolved reference|Overload resolution ambiguity' build.log | tail -n 25)
             if [ -z "$details" ]; then details=$(grep -A 10 -E 'FAILURE:|What went wrong:' build.log | tail -n 20); fi
             if [ -z "$details" ]; then details=$(tail -n 8 build.log); fi
             details=${details//'%'/'%25'}

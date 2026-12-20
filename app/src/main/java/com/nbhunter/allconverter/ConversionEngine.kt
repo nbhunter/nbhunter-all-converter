@@ -316,6 +316,7 @@ object ConversionEngine {
         }
     }
 
+    @Suppress("DEPRECATION") // The legacy WEBP encoder is required on API 26–29.
     enum class ImageFormat(val label: String, val mimeType: String, val extension: String, val compressFormat: Bitmap.CompressFormat) {
         JPEG("JPEG", "image/jpeg", "jpg", Bitmap.CompressFormat.JPEG),
         PNG("PNG", "image/png", "png", Bitmap.CompressFormat.PNG),
