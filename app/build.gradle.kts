@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.nbhunter.allconverter"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "com.nbhunter.allconverter"
