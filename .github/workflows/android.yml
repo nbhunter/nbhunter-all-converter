@@ -41,7 +41,20 @@ jobs:
         run: echo '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
 
       - name: Build and lint release APK
-        run: ./gradlew --no-daemon lintRelease testReleaseUnitTest assembleRelease
+        run: |
+          set +e
+          ./gradlew --no-daemon lintRelease testReleaseUnitTest assembleRelease --stacktrace --console=plain > build.log 2>&1
+          result=$?
+          if [ "$result" -ne 0 ]; then
+            echo "Gradle failed (exit $result). Last build lines:"
+            tail -n 30 build.log | while IFS= read -r line; do
+              safe_line=${line//'%'/'%25'}
+              safe_line=${safe_line//$'\r'/'%0D'}
+              safe_line=${safe_line//$'\n'/'%0A'}
+              echo "::error::$safe_line"
+            done
+          fi
+          exit "$result"
 
       - name: Verify APK signature
         run: $ANDROID_HOME/build-tools/37.0.0/apksigner verify --verbose app/build/outputs/apk/release/app-release.apk
