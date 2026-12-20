@@ -264,9 +264,15 @@ private fun loadPreview(resolver: ContentResolver, uris: List<Uri>, mimeType: St
         } else if (firstUri != null && mimeType == "application/zip") {
             zipEntries = resolver.openInputStream(firstUri).use { stream ->
                 requireNotNull(stream).buffered().let { buffered ->
+                    val names = mutableListOf<String>()
                     java.util.zip.ZipInputStream(buffered).use { zip ->
-                        buildList { while (true) { val entry = zip.nextEntry ?: break; if (!entry.isDirectory) add(entry.name); zip.closeEntry(); if (size >= 50) break } }
+                        while (names.size < 50) {
+                            val entry = zip.nextEntry ?: break
+                            if (!entry.isDirectory) names.add(entry.name)
+                            zip.closeEntry()
+                        }
                     }
+                    names
                 }
             }
         }

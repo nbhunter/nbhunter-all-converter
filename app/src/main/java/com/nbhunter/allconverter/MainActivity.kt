@@ -282,15 +282,17 @@ private fun AllConverterApp(viewModel: ConverterViewModel = viewModel()) {
                         }
                     }
                 }
+                val readyUri = state.outputUri
+                val readyMimeType = state.outputMimeType
                 when {
-                    state.outputUri != null && state.outputMimeType != null -> OutputPreviewScreen(
-                        uriString = state.outputUri,
-                        mimeType = state.outputMimeType,
+                    readyUri != null && readyMimeType != null -> OutputPreviewScreen(
+                        uriString = readyUri,
+                        mimeType = readyMimeType,
                         onDone = { viewModel.dismissOutputPreview(); selectedTab = AppTab.HOME },
                         onShare = {
                             val share = Intent(Intent.ACTION_SEND).apply {
-                                type = state.outputMimeType
-                                putExtra(Intent.EXTRA_STREAM, Uri.parse(state.outputUri))
+                                type = readyMimeType
+                                putExtra(Intent.EXTRA_STREAM, Uri.parse(readyUri))
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             runCatching { rootView.context.startActivity(Intent.createChooser(share, "Share converted file")) }

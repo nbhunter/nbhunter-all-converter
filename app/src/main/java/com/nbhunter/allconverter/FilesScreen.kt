@@ -3,6 +3,7 @@ package com.nbhunter.allconverter
 import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -176,7 +177,7 @@ internal fun FilesScreen(
 }
 
 @Composable
-private fun EmptyFolder(onChoose: () -> Unit, message: String = "Choose a folder to browse its files in the app.") {
+private fun ColumnScope.EmptyFolder(onChoose: () -> Unit, message: String = "Choose a folder to browse its files in the app.") {
     Spacer(Modifier.weight(1f))
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
