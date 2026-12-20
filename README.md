@@ -22,7 +22,7 @@ Requirements: JDK 17 and Android SDK Platform 37.0 / Build Tools 37.0.0. The che
 ./gradlew --no-daemon assembleDebug
 # app/build/outputs/apk/debug/app-debug.apk
 
-./gradlew --no-daemon lintRelease testReleaseUnitTest assembleRelease
+./gradlew --no-daemon lintRelease testDebugUnitTest assembleRelease
 # app/build/outputs/apk/release/app-release.apk
 ```
 

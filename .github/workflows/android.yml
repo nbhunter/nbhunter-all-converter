@@ -43,7 +43,7 @@ jobs:
       - name: Build and lint release APK
         run: |
           set +e
-          ./gradlew --no-daemon lintRelease testReleaseUnitTest assembleRelease --stacktrace --console=plain > build.log 2>&1
+          ./gradlew --no-daemon lintRelease testDebugUnitTest assembleRelease --stacktrace --console=plain > build.log 2>&1
           result=$?
           if [ "$result" -ne 0 ]; then
             details=$(grep -A 10 -E 'FAILURE:|What went wrong:' build.log | tail -n 20)
