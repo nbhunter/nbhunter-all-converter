@@ -5,7 +5,7 @@ buildscript {
     }
     dependencies {
         // AGP 9.2 embeds Kotlin 2.2.10; select the newer stable KGP for this project.
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.10")
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
     }
 }
 
