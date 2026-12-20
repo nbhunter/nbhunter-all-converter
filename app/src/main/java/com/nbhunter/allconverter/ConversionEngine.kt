@@ -7,13 +7,16 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Matrix
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Xml
+import androidx.exifinterface.media.ExifInterface
 import android.graphics.pdf.PdfRenderer
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -24,9 +27,17 @@ object ConversionEngine {
     private const val PAGE_WIDTH = 595
     private const val PAGE_HEIGHT = 842
     private const val MAX_IMAGE_DIMENSION = 2400
+    private const val MAX_IMAGE_COUNT = 100
+    private const val MAX_DOCUMENT_CHARACTERS = 2_000_000
 
-    fun imagesToPdf(resolver: ContentResolver, inputs: List<Uri>, output: Uri) {
+    fun imagesToPdf(
+        resolver: ContentResolver,
+        inputs: List<Uri>,
+        output: Uri,
+        onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> },
+    ) {
         require(inputs.isNotEmpty()) { "Choose at least one image." }
+        require(inputs.size <= MAX_IMAGE_COUNT) { "Choose up to $MAX_IMAGE_COUNT images per PDF." }
         val document = PdfDocument()
         try {
             inputs.forEachIndexed { index, uri ->
@@ -45,6 +56,7 @@ object ConversionEngine {
                     val top = (pageHeight - height) / 2f
                     page.canvas.drawBitmap(bitmap, null, RectF(left, top, left + width, top + height), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
                     document.finishPage(page)
+                    onProgress(index + 1, inputs.size)
                 } finally {
                     bitmap.recycle()
                 }
@@ -63,8 +75,24 @@ object ConversionEngine {
         try {
             resolver.openOutputStream(output, "w").use { stream ->
                 requireNotNull(stream) { "Could not open the destination file." }
-                val encoded = bitmap.compress(format.compressFormat, 92, stream)
-                check(encoded) { "This image format could not be encoded on this device." }
+                if (format == ImageFormat.JPEG && bitmap.hasAlpha()) {
+                    val flattened = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+                    try {
+                        Canvas(flattened).apply {
+                            drawColor(Color.WHITE)
+                            drawBitmap(bitmap, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                        }
+                        check(flattened.compress(format.compressFormat, 92, stream)) {
+                            "This image format could not be encoded on this device."
+                        }
+                    } finally {
+                        flattened.recycle()
+                    }
+                } else {
+                    check(bitmap.compress(format.compressFormat, 92, stream)) {
+                        "This image format could not be encoded on this device."
+                    }
+                }
             }
         } finally {
             bitmap.recycle()
@@ -75,7 +103,7 @@ object ConversionEngine {
         val text = if (docx) extractDocxText(resolver, input) else {
             resolver.openInputStream(input).use { stream ->
                 requireNotNull(stream) { "Could not read the selected file." }
-                stream.reader(Charsets.UTF_8).readText()
+                readLimitedText(stream)
             }
         }
         require(text.isNotBlank()) { "No readable text was found in this file." }
@@ -97,9 +125,9 @@ object ConversionEngine {
                         var event = parser.eventType
                         while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
                             if (event == org.xmlpull.v1.XmlPullParser.START_TAG && parser.name == "t") {
-                                result.append(parser.nextText())
+                                appendDocumentText(result, parser.nextText())
                             } else if (event == org.xmlpull.v1.XmlPullParser.END_TAG && parser.name == "p") {
-                                result.append('\n')
+                                appendDocumentText(result, "\n")
                             }
                             event = parser.next()
                         }
@@ -111,6 +139,29 @@ object ConversionEngine {
             }
         }
         throw IllegalArgumentException("This does not look like a valid DOCX file.")
+    }
+
+    private fun readLimitedText(input: InputStream): String {
+        val text = StringBuilder()
+        val buffer = CharArray(8_192)
+        input.reader(Charsets.UTF_8).buffered().use { reader ->
+            while (true) {
+                val count = reader.read(buffer)
+                if (count < 0) break
+                require(text.length + count <= MAX_DOCUMENT_CHARACTERS) {
+                    "This converter accepts up to $MAX_DOCUMENT_CHARACTERS text characters per document."
+                }
+                text.append(buffer, 0, count)
+            }
+        }
+        return text.toString()
+    }
+
+    private fun appendDocumentText(target: StringBuilder, value: String) {
+        require(target.length + value.length <= MAX_DOCUMENT_CHARACTERS) {
+            "This converter accepts up to $MAX_DOCUMENT_CHARACTERS text characters per document."
+        }
+        target.append(value)
     }
 
     private fun writeTextPdf(resolver: ContentResolver, output: Uri, text: String) {
@@ -173,7 +224,13 @@ object ConversionEngine {
         }
     }
 
-    fun pdfPagesToPngZip(resolver: ContentResolver, input: Uri, output: Uri, cacheDir: File) {
+    fun pdfPagesToPngZip(
+        resolver: ContentResolver,
+        input: Uri,
+        output: Uri,
+        cacheDir: File,
+        onProgress: (completed: Int, total: Int) -> Unit = { _, _ -> },
+    ) {
         val temp = File.createTempFile("all-converter-", ".pdf", cacheDir)
         try {
             resolver.openInputStream(input).use { source ->
@@ -181,30 +238,36 @@ object ConversionEngine {
                 FileOutputStream(temp).use { destination -> source.copyTo(destination) }
             }
             val descriptor = ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY)
-            PdfRenderer(descriptor).use { renderer ->
-                require(renderer.pageCount in 1..500) { "This PDF must contain between 1 and 500 pages." }
-                resolver.openOutputStream(output, "w").use { rawOutput ->
-                    requireNotNull(rawOutput) { "Could not open the destination file." }
-                    ZipOutputStream(rawOutput).use { zip ->
-                        for (index in 0 until renderer.pageCount) {
-                            renderer.openPage(index).use { page ->
-                                val scale = minOf(1f, MAX_IMAGE_DIMENSION.toFloat() / maxOf(page.width, page.height))
-                                val width = maxOf(1, (page.width * scale).toInt())
-                                val height = maxOf(1, (page.height * scale).toInt())
-                                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                                try {
-                                    Canvas(bitmap).drawColor(Color.WHITE)
-                                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                    zip.putNextEntry(ZipEntry(String.format(Locale.US, "page-%03d.png", index + 1)))
-                                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)) { "Could not encode PDF page ${index + 1}." }
-                                    zip.closeEntry()
-                                } finally {
-                                    bitmap.recycle()
+            try {
+                PdfRenderer(descriptor).use { renderer ->
+                    require(renderer.pageCount in 1..500) { "This PDF must contain between 1 and 500 pages." }
+                    val totalPages = renderer.pageCount
+                    resolver.openOutputStream(output, "w").use { rawOutput ->
+                        requireNotNull(rawOutput) { "Could not open the destination file." }
+                        ZipOutputStream(rawOutput).use { zip ->
+                            for (index in 0 until totalPages) {
+                                renderer.openPage(index).use { page ->
+                                    val scale = minOf(1f, MAX_IMAGE_DIMENSION.toFloat() / maxOf(page.width, page.height))
+                                    val width = maxOf(1, (page.width * scale).toInt())
+                                    val height = maxOf(1, (page.height * scale).toInt())
+                                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                                    try {
+                                        Canvas(bitmap).drawColor(Color.WHITE)
+                                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                        zip.putNextEntry(ZipEntry(String.format(Locale.US, "page-%03d.png", index + 1)))
+                                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, zip)) { "Could not encode PDF page ${index + 1}." }
+                                        zip.closeEntry()
+                                        onProgress(index + 1, totalPages)
+                                    } finally {
+                                        bitmap.recycle()
+                                    }
                                 }
                             }
                         }
                     }
                 }
+            } finally {
+                runCatching { descriptor.close() }
             }
         } finally {
             temp.delete()
@@ -221,12 +284,39 @@ object ConversionEngine {
         var sample = 1
         while (maxOf(bounds.outWidth / sample, bounds.outHeight / sample) > MAX_IMAGE_DIMENSION) sample *= 2
         val options = BitmapFactory.Options().apply { inSampleSize = sample }
-        return resolver.openInputStream(uri).use { input ->
+        val decoded = resolver.openInputStream(uri).use { input ->
             requireNotNull(input) { "Could not read the selected image." }
             BitmapFactory.decodeStream(input, null, options)
         } ?: throw IllegalArgumentException("The selected image could not be decoded.")
+
+        val orientation = runCatching {
+            resolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { "Could not read image metadata." }
+                ExifInterface(input).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        val transform = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> transform.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> transform.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> transform.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> transform.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> transform.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> { transform.postRotate(90f); transform.postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_TRANSVERSE -> { transform.postRotate(270f); transform.postScale(-1f, 1f) }
+        }
+        if (transform.isIdentity) return decoded
+        return try {
+            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, transform, true).also {
+                if (it !== decoded) decoded.recycle()
+            }
+        } catch (error: Exception) {
+            decoded.recycle()
+            throw IllegalArgumentException("The image orientation could not be corrected.", error)
+        }
     }
 
+    @Suppress("DEPRECATION") // The legacy WEBP encoder is required on API 26–29.
     enum class ImageFormat(val label: String, val mimeType: String, val extension: String, val compressFormat: Bitmap.CompressFormat) {
         JPEG("JPEG", "image/jpeg", "jpg", Bitmap.CompressFormat.JPEG),
         PNG("PNG", "image/png", "png", Bitmap.CompressFormat.PNG),
