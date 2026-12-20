@@ -16,7 +16,7 @@ The app deliberately lists only formats it can handle. Unsupported, encrypted, d
 
 ## Build
 
-Requirements: JDK 17 and Android SDK Platform 37 / Build Tools 36.0.0. The checked-in Gradle Wrapper downloads the pinned Gradle 9.9.4 distribution and verifies its SHA-256 before use.
+Requirements: JDK 17 and Android SDK Platform 37.0 / Build Tools 37.0.0. The checked-in Gradle Wrapper downloads the pinned Gradle 9.9.4 distribution and verifies its SHA-256 before use.
 
 ```sh
 ./gradlew --no-daemon assembleDebug
